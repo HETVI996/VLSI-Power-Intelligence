@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>VLSI Power Predictor</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #0b0e14;
+      --surface: #111520;
+      --border:  #1e2535;
+      --accent:  #00e5ff;
+      --danger:  #ff4757;
+      --success: #00e5a0;
+      --text:    #cdd6f4;
+      --muted:   #6b7280;
+      --mono:    'IBM Plex Mono', monospace;
+      --sans:    'IBM Plex Sans', sans-serif;
+    }
+    body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; padding: 40px 20px 80px; }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image: linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+    .wrapper { max-width: 860px; margin: 0 auto; position: relative; z-index: 1; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--accent); border: 1px solid rgba(0,229,255,0.3); padding: 4px 10px; border-radius: 4px; margin-bottom: 14px; letter-spacing: 0.08em; }
+    .chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 1.5s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+    h1 { font-family: var(--mono); font-size: clamp(22px,4vw,32px); font-weight: 600; color: #fff; }
+    h1 span { color: var(--accent); }
+    .subtitle { font-size: 14px; color: var(--muted); margin-top: 6px; font-weight: 300; margin-bottom: 32px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px 32px; margin-bottom: 20px; }
+    .card-title { font-family: var(--mono); font-size: 11px; color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
+    .card-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    label { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: 0.05em; }
+    label span { color: var(--accent); margin-left: 4px; font-size: 10px; }
+    input[type="number"] { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: var(--mono); font-size: 14px; padding: 10px 14px; width: 100%; transition: border-color 0.2s; -moz-appearance: textfield; }
+    input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,229,255,0.08); }
+    .hint { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .btn-wrap { margin-top: 24px; display: flex; gap: 12px; align-items: center; }
+    button[type="submit"] { background: var(--accent); color: #000; font-family: var(--mono); font-size: 13px; font-weight: 600; letter-spacing: 0.05em; border: none; border-radius: 6px; padding: 12px 28px; cursor: pointer; transition: opacity 0.2s; }
+    button[type="submit"]:hover { opacity: 0.85; }
+    .btn-reset { background: transparent; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 11px 20px; border-radius: 6px; cursor: pointer; }
+    .result-card { border-radius: 12px; padding: 24px 32px; margin-bottom: 20px; animation: slideIn 0.3s ease; }
+    @keyframes slideIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+    .result-card.high { background: rgba(255,71,87,0.08); border: 1px solid rgba(255,71,87,0.35); }
+    .result-card.low  { background: rgba(0,229,160,0.07); border: 1px solid rgba(0,229,160,0.35); }
+    .result-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .result-value { font-family: var(--mono); font-size: clamp(36px,6vw,52px); font-weight: 600; line-height: 1; }
+    .result-card.high .result-value { color: var(--danger); }
+    .result-card.low  .result-value { color: var(--success); }
+    .result-class { display: inline-block; font-family: var(--mono); font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 20px; margin-top: 10px; letter-spacing: 0.06em; }
+    .result-card.high .result-class { background: rgba(255,71,87,0.15); color: var(--danger); }
+    .result-card.low  .result-class { background: rgba(0,229,160,0.12); color: var(--success); }
+    .result-note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+    .error-card { background: rgba(255,71,87,0.06); border: 1px solid rgba(255,71,87,0.3); border-radius: 10px; padding: 16px 20px; font-family: var(--mono); font-size: 13px; color: var(--danger); margin-bottom: 20px; }
+
+    /* Chart section */
+    .chart-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tab-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 5px 12px; border-radius: 4px; cursor: pointer; letter-spacing: 0.04em; transition: all 0.15s; }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,0.08); }
+    .chart-type-wrap { display: flex; gap: 8px; margin-bottom: 20px; }
+    .type-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 5px 14px; border-radius: 4px; cursor: pointer; transition: all 0.15s; }
+    .type-btn.active { border-color: var(--success); color: var(--success); background: rgba(0,229,160,0.08); }
+    .user-marker-label { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-top: 10px; text-align: center; }
+    .chart-loading { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: center; padding: 40px 0; }
+    footer { text-align: center; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 40px; }
+
+    /* CSV upload */
+    .upload-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 28px 20px;
+      text-align: center;
+      transition: border-color 0.2s, background 0.2s;
+      cursor: pointer;
+    }
+    .upload-zone:hover, .upload-zone.dragover { border-color: var(--accent); background: rgba(0,229,255,0.04); }
+    .upload-zone input[type="file"] { display: none; }
+    .upload-icon { font-size: 28px; margin-bottom: 8px; }
+    .upload-text { font-family: var(--mono); font-size: 13px; color: var(--text); margin-bottom: 4px; }
+    .upload-sub { font-size: 12px; color: var(--muted); }
+    .file-chosen { font-family: var(--mono); font-size: 12px; color: var(--accent); margin-top: 10px; }
+    .csv-hint-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-top: 16px; font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.7; }
+    .csv-hint-box code { color: var(--accent); }
+
+    /* Summary stats */
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 20px; }
+    .summary-stat { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; text-align: center; }
+    .summary-stat .val { font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--text); }
+    .summary-stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+    thead th { background: var(--bg); color: var(--accent); text-align: left; padding: 10px 14px; font-weight: 500; border-bottom: 1px solid var(--border); position: sticky; top: 0; }
+    tbody td { padding: 8px 14px; border-bottom: 1px solid var(--border); color: var(--text); }
+    tbody tr:hover { background: rgba(255,255,255,0.02); }
+    tbody tr:last-child td { border-bottom: none; }
+    .class-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; }
+    .class-pill.high { background: rgba(255,71,87,0.15); color: var(--danger); }
+    .class-pill.low { background: rgba(0,229,160,0.12); color: var(--success); }
+    .table-scroll-note { font-size: 11px; color: var(--muted); margin-top: 8px; text-align: center; }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="chip">ML MODEL · RANDOM FOREST · R² 0.9899</div>
+    <h1>VLSI <span>Power</span> Predictor</h1>
+    <p class="subtitle">Enter circuit parameters to predict total power consumption</p>
+  </header>
+
+  {% if error %}
+  <div class="error-card">⚠ {{ error }}</div>
+  {% endif %}
+
+  {% if prediction is defined and prediction is not none %}
+  <div class="result-card {{ 'high' if power_class == 'HIGH' else 'low' }}">
+    <div class="result-label">Predicted total power</div>
+    <div class="result-value">{{ prediction }} <small style="font-size:0.4em;opacity:0.6;">mW</small></div>
+    <div class="result-class">{{ power_class }} POWER CLASS</div>
+    <p class="result-note">
+      {% if power_class == "HIGH" %}
+        ⚠ Above 64 mW threshold — consider reducing frequency or gate count.
+      {% else %}
+        ✓ Below 64 mW threshold — circuit is power-efficient.
+      {% endif %}
+    </p>
+  </div>
+
+  <!-- Chart section — data fetched live from /chart-data, computed from the FULL CSV server-side -->
+  <div class="card">
+    <div class="card-title">Parameter vs power analysis · live from dataset (15,000 rows)</div>
+
+    <div class="chart-tabs" id="chart-tabs"></div>
+    <div class="chart-type-wrap">
+      <button class="type-btn active" id="btn-line" onclick="setChartType('line')">Line</button>
+      <button class="type-btn" id="btn-bar" onclick="setChartType('bar')">Histogram</button>
+    </div>
+
+    <div style="position:relative;width:100%;height:300px;">
+      <canvas id="paramChart"></canvas>
+      <div class="chart-loading" id="chart-loading">Loading dataset…</div>
+    </div>
+    <div class="user-marker-label" id="marker-label"></div>
+  </div>
+  {% endif %}
+
+  <!-- Input form — hidden when viewing bulk CSV results to avoid clutter -->
+  {% if not csv_table %}
+  <div class="card">
+    <div class="card-title">Circuit parameters</div>
+    <form action="/predict" method="POST">
+      <div class="form-grid">
+
+        <div class="field">
+          <label>Tech_Node_nm <span>14–180</span></label>
+          <input type="number" name="tech_node_nm" step="1" min="14" max="180" placeholder="e.g. 45"
+                 value="{{ user_inputs.tech_node_nm if user_inputs else '' }}" required/>
+          <span class="hint">Manufacturing node (nm)</span>
+        </div>
+
+        <div class="field">
+          <label>Supply_Voltage_V <span>0.65–1.25</span></label>
+          <input type="number" name="supply_voltage_v" step="0.01" min="0.65" max="1.25" placeholder="e.g. 1.0"
+                 value="{{ user_inputs.supply_voltage_v if user_inputs else '' }}" required/>
+          <span class="hint">Supply voltage (V)</span>
+        </div>
+
+        <div class="field">
+          <label>Frequency_MHz <span>100–3000</span></label>
+          <input type="number" name="frequency_mhz" step="1" min="100" max="3000" placeholder="e.g. 1500"
+                 value="{{ user_inputs.frequency_mhz if user_inputs else '' }}" required/>
+          <span class="hint">Clock frequency (MHz)</span>
+        </div>
+
+        <div class="field">
+          <label>Switching_Activity <span>0.05–0.95</span></label>
+          <input type="number" name="switching_activity" step="0.01" min="0.05" max="0.95" placeholder="e.g. 0.5"
+                 value="{{ user_inputs.switching_activity if user_inputs else '' }}" required/>
+          <span class="hint">Fraction of gates switching</span>
+        </div>
+
+        <div class="field">
+          <label>Load_Capacitance_fF <span>20–120</span></label>
+          <input type="number" name="load_capacitance_ff" step="0.1" min="20" max="120" placeholder="e.g. 70"
+                 value="{{ user_inputs.load_capacitance_ff if user_inputs else '' }}" required/>
+          <span class="hint">Load capacitance (fF)</span>
+        </div>
+
+        <div class="field">
+          <label>Leakage_Current_uA <span>0.5–65</span></label>
+          <input type="number" name="leakage_current_ua" step="0.1" min="0.5" max="65" placeholder="e.g. 20"
+                 value="{{ user_inputs.leakage_current_ua if user_inputs else '' }}" required/>
+          <span class="hint">Leakage current (µA)</span>
+        </div>
+
+        <div class="field">
+          <label>Temperature_C <span>25–120</span></label>
+          <input type="number" name="temperature_c" step="0.1" min="25" max="120" placeholder="e.g. 70"
+                 value="{{ user_inputs.temperature_c if user_inputs else '' }}" required/>
+          <span class="hint">Operating temperature (°C)</span>
+        </div>
+
+        <div class="field">
+          <label>Gate_Count <span>1000–70000</span></label>
+          <input type="number" name="gate_count" step="100" min="1000" max="70000" placeholder="e.g. 35000"
+                 value="{{ user_inputs.gate_count if user_inputs else '' }}" required/>
+          <span class="hint">Number of logic gates</span>
+        </div>
+
+      </div>
+      <div class="btn-wrap">
+        <button type="submit">⚡ Predict power</button>
+        <button type="reset" class="btn-reset">Reset</button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
+  <!-- Bulk CSV upload -->
+  <div class="card">
+    <div class="card-title">Bulk prediction · upload CSV</div>
+
+    {% if csv_error %}
+    <div class="error-card">⚠ {{ csv_error }}</div>
+    {% endif %}
+
+    <form action="/predict-csv" method="POST" enctype="multipart/form-data" id="csv-form">
+      <label class="upload-zone" id="upload-zone" for="csv_file">
+        <div class="upload-icon">📄</div>
+        <div class="upload-text">Click to choose a CSV, or drag it here</div>
+        <div class="upload-sub">All rows will be predicted in one go</div>
+        <input type="file" name="csv_file" id="csv_file" accept=".csv" required/>
+        <div class="file-chosen" id="file-chosen"></div>
+      </label>
+
+      <div class="csv-hint-box">
+        Required columns: <code>Tech_Node_nm, Supply_Voltage_V, Frequency_MHz, Switching_Activity,
+        Load_Capacitance_fF, Leakage_Current_uA, Temperature_C, Gate_Count</code><br/>
+        Optional: <code>Delay_ns</code> (defaults to 6.2 if missing)
+      </div>
+
+      <div class="btn-wrap">
+        <button type="submit">📊 Predict all rows</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Bulk CSV results -->
+  {% if csv_table %}
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:20px;">
+      <div class="card-title" style="margin-bottom:0;">Bulk results · {{ csv_summary.count }} circuits</div>
+      <a href="/" style="font-family:var(--mono);font-size:12px;color:var(--accent);text-decoration:none;">← New single prediction</a>
+    </div>
+
+    <div class="summary-grid">
+      <div class="summary-stat"><div class="val">{{ csv_summary.count }}</div><div class="lbl">Total rows</div></div>
+      <div class="summary-stat"><div class="val">{{ csv_summary.avg_power }}</div><div class="lbl">Avg power (mW)</div></div>
+      <div class="summary-stat"><div class="val">{{ csv_summary.min_power }}</div><div class="lbl">Min power (mW)</div></div>
+      <div class="summary-stat"><div class="val">{{ csv_summary.max_power }}</div><div class="lbl">Max power (mW)</div></div>
+      <div class="summary-stat"><div class="val" style="color:var(--danger);">{{ csv_summary.high_count }}</div><div class="lbl">HIGH class</div></div>
+      <div class="summary-stat"><div class="val" style="color:var(--success);">{{ csv_summary.low_count }}</div><div class="lbl">LOW class</div></div>
+    </div>
+
+    <div style="position:relative;width:100%;height:280px;margin-bottom:8px;">
+      <canvas id="csvChart"></canvas>
+    </div>
+    <div class="table-scroll-note" style="margin-bottom:16px;">Each bar is one circuit · red = HIGH, green = LOW</div>
+
+    <button class="btn-reset" id="toggle-table-btn" onclick="toggleCsvTable()" style="width:100%;">
+      ▾ Show row-by-row details (raw inputs + predictions)
+    </button>
+
+    <div id="csv-table-wrap" style="display:none;margin-top:16px;">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              {% for col in csv_columns %}
+              <th>{{ col }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in csv_table %}
+            <tr>
+              {% for col in csv_columns %}
+                {% if col == 'Power_Class' %}
+                  <td><span class="class-pill {{ 'high' if row[col] == 'HIGH' else 'low' }}">{{ row[col] }}</span></td>
+                {% else %}
+                  <td>{{ row[col] }}</td>
+                {% endif %}
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="table-scroll-note">Scroll horizontally to see all columns →</div>
+    </div>
+  </div>
+  {% endif %}
+
+  <footer>VLSI Power Prediction · Random Forest · 15,000 samples · IT Final Year Project</footer>
+</div>
+
+{% if prediction is defined and prediction is not none %}
+<script>
+// Only the user's submitted values + the prediction come from Flask.
+// All chart bin data is fetched live from /chart-data (reads the full CSV server-side).
+const userInputs = {
+  tech_node_nm:        {{ user_inputs.tech_node_nm }},
+  supply_voltage_v:    {{ user_inputs.supply_voltage_v }},
+  frequency_mhz:       {{ user_inputs.frequency_mhz }},
+  switching_activity:  {{ user_inputs.switching_activity }},
+  load_capacitance_ff: {{ user_inputs.load_capacitance_ff }},
+  leakage_current_ua:  {{ user_inputs.leakage_current_ua }},
+  temperature_c:       {{ user_inputs.temperature_c }},
+  gate_count:          {{ user_inputs.gate_count }},
+};
+const predictedPower = {{ prediction }};
+
+let chartData   = null;   // populated from fetch('/chart-data')
+let currentFeat = null;
+let chartType   = 'line';
+let chart       = null;
+
+function findNearestIndex(xs, val) {
+  let best = 0, bestDist = Infinity;
+  xs.forEach((x, i) => { const d = Math.abs(x - val); if (d < bestDist) { bestDist = d; best = i; } });
+  return best;
+}
+
+function buildTabs() {
+  const tabsEl = document.getElementById('chart-tabs');
+  tabsEl.innerHTML = '';
+  Object.keys(chartData).forEach((key, i) => {
+    const f = chartData[key];
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn' + (i === 0 ? ' active' : '');
+    btn.textContent = f.label.split(' ')[0];
+    btn.onclick = () => { currentFeat = key; renderChart(); updateTabs(); };
+    btn.id = 'ctab-' + key;
+    tabsEl.appendChild(btn);
+  });
+  currentFeat = Object.keys(chartData)[0];
+}
+
+function updateTabs() {
+  Object.keys(chartData).forEach(key => {
+    document.getElementById('ctab-' + key).className = 'tab-btn' + (key === currentFeat ? ' active' : '');
+  });
+}
+
+function setChartType(t) {
+  chartType = t;
+  document.getElementById('btn-line').className = 'type-btn' + (t === 'line' ? ' active' : '');
+  document.getElementById('btn-bar').className  = 'type-btn' + (t === 'bar'  ? ' active' : '');
+  renderChart();
+}
+
+function renderChart() {
+  const f = chartData[currentFeat];
+  const userVal  = userInputs[currentFeat];
+  const nearestI = findNearestIndex(f.xs, userVal);
+  const labels   = f.xs.map(x => x + (f.unit ? ' ' + f.unit : ''));
+
+  const pointColors = f.xs.map((_, i) => i === nearestI ? '#00e5ff' : '#534AB7');
+  const barColors   = f.xs.map((_, i) => i === nearestI ? 'rgba(0,229,255,0.7)' : 'rgba(29,158,117,0.5)');
+
+  const dataset = chartType === 'line'
+    ? {
+        label: 'Mean total power (mW)',
+        data: f.ys,
+        borderColor: '#534AB7',
+        backgroundColor: 'rgba(83,74,183,0.12)',
+        borderWidth: 2,
+        pointBackgroundColor: pointColors,
+        pointBorderColor: pointColors,
+        pointRadius: f.xs.map((_, i) => i === nearestI ? 8 : 4),
+        pointHoverRadius: 7,
+        fill: true,
+        tension: 0.3,
+      }
+    : {
+        label: 'Mean total power (mW)',
+        data: f.ys,
+        backgroundColor: barColors,
+        borderColor: f.xs.map((_, i) => i === nearestI ? '#00e5ff' : '#1D9E75'),
+        borderWidth: f.xs.map((_, i) => i === nearestI ? 2 : 1),
+        borderRadius: 3,
+      };
+
+  const annotationPlugin = {
+    id: 'predictedLine',
+    afterDraw(chart) {
+      const { ctx, scales: { y } } = chart;
+      const yPos = y.getPixelForValue(predictedPower);
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#ff4757';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(chart.chartArea.left, yPos);
+      ctx.lineTo(chart.chartArea.right, yPos);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff4757';
+      ctx.font = '11px IBM Plex Mono, monospace';
+      ctx.fillText('Your prediction: ' + predictedPower + ' mW', chart.chartArea.left + 6, yPos - 5);
+      ctx.restore();
+    }
+  };
+
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('paramChart'), {
+    type: chartType === 'line' ? 'line' : 'bar',
+    data: { labels, datasets: [dataset] },
+    plugins: [annotationPlugin],
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ' ' + ctx.parsed.y.toFixed(1) + ' mW avg power'
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: f.label, color: '#6b7280', font: { size: 12, family: 'IBM Plex Mono' } },
+          ticks: { color: '#6b7280', font: { size: 10 }, maxRotation: 30, autoSkip: false },
+          grid: { color: 'rgba(255,255,255,0.05)' }
+        },
+        y: {
+          title: { display: true, text: 'Mean total power (mW)', color: '#6b7280', font: { size: 12, family: 'IBM Plex Mono' } },
+          ticks: { color: '#6b7280', font: { size: 10 }, callback: v => v + ' mW' },
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          min: 0
+        }
+      }
+    }
+  });
+
+  document.getElementById('marker-label').textContent =
+    'Your value: ' + userVal + (f.unit ? ' ' + f.unit : '') +
+    ' → nearest bin avg: ' + f.ys[nearestI].toFixed(1) + ' mW (n=' + f.counts[nearestI] + ' circuits)';
+}
+
+// Fetch ALL chart data from the backend in one call — computed from the full CSV
+fetch('/chart-data')
+  .then(res => res.json())
+  .then(data => {
+    chartData = data;
+    document.getElementById('chart-loading').style.display = 'none';
+    buildTabs();
+    renderChart();
+  })
+  .catch(err => {
+    document.getElementById('chart-loading').textContent = 'Failed to load chart data: ' + err;
+  });
+</script>
+{% endif %}
+
+<script>
+// File input label
+const fileInput = document.getElementById('csv_file');
+const fileChosen = document.getElementById('file-chosen');
+if (fileInput) {
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) {
+      fileChosen.textContent = '✓ ' + fileInput.files[0].name;
+    }
+  });
+}
+
+// Drag and drop styling
+const uploadZone = document.getElementById('upload-zone');
+if (uploadZone) {
+  ['dragenter', 'dragover'].forEach(evt =>
+    uploadZone.addEventListener(evt, e => { e.preventDefault(); uploadZone.classList.add('dragover'); })
+  );
+  ['dragleave', 'drop'].forEach(evt =>
+    uploadZone.addEventListener(evt, e => { e.preventDefault(); uploadZone.classList.remove('dragover'); })
+  );
+  uploadZone.addEventListener('drop', e => {
+    if (e.dataTransfer.files.length > 0) {
+      fileInput.files = e.dataTransfer.files;
+      fileChosen.textContent = '✓ ' + e.dataTransfer.files[0].name;
+    }
+  });
+}
+</script>
+
+{% if csv_table %}
+<script>
+// Bulk results: one bar per uploaded circuit, in upload order.
+// Always readable regardless of whether Tech_Node_nm (or any param) varies across rows.
+const csvPoints = {{ csv_chart_points | tojson }};
+
+const labels = csvPoints.map((_, i) => 'Row ' + (i + 1));
+const values = csvPoints.map(p => p.y);
+const colors = values.map(v => v >= 64 ? 'rgba(255,71,87,0.75)' : 'rgba(0,229,160,0.75)');
+
+new Chart(document.getElementById('csvChart'), {
+  type: 'bar',
+  data: {
+    labels,
+    datasets: [{
+      label: 'Predicted power (mW)',
+      data: values,
+      backgroundColor: colors,
+      borderRadius: 3,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => `${ctx.parsed.y} mW` } }
+    },
+    scales: {
+      x: {
+        title: { display: true, text: 'Circuit (upload order)', color: '#6b7280', font: { size: 12, family: 'IBM Plex Mono' } },
+        ticks: { color: '#6b7280', font: { size: 10 }, maxRotation: 45, autoSkip: labels.length > 25 },
+        grid: { color: 'rgba(255,255,255,0.05)' }
+      },
+      y: {
+        title: { display: true, text: 'Predicted power (mW)', color: '#6b7280', font: { size: 12, family: 'IBM Plex Mono' } },
+        ticks: { color: '#6b7280', font: { size: 10 }, callback: v => v + ' mW' },
+        grid: { color: 'rgba(255,255,255,0.05)' },
+        min: 0
+      }
+    }
+  }
+});
+
+// Show/hide the row-by-row table
+function toggleCsvTable() {
+  const wrap = document.getElementById('csv-table-wrap');
+  const btn = document.getElementById('toggle-table-btn');
+  const isHidden = wrap.style.display === 'none';
+  wrap.style.display = isHidden ? 'block' : 'none';
+  btn.textContent = isHidden
+    ? '▴ Hide row-by-row details'
+    : '▾ Show row-by-row details (raw inputs + predictions)';
+}
+</script>
+{% endif %}
+</body>
+</html>
