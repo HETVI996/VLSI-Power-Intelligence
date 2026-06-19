@@ -14,12 +14,21 @@ from src.utils import save_object, evaluate_model
 
 @dataclass
 class ModelTrainerConfig:
-    trained_model_path: str = os.path.join("artifacts", "model.pkl")
+    target_name: str = "total_power"   # "total_power" or "leakage_power"
+    trained_model_path: str = None     # set in __post_init__
+
+    def __post_init__(self):
+        if self.trained_model_path is None:
+            self.trained_model_path = os.path.join("artifacts", f"model_{self.target_name}.pkl")
 
 
 class ModelTrainer:
-    def __init__(self):
-        self.model_trainer_config = ModelTrainerConfig()
+    def __init__(self, target_name: str = "total_power"):
+        """
+        target_name: short label used for the saved model filename.
+        Use "total_power" or "leakage_power".
+        """
+        self.model_trainer_config = ModelTrainerConfig(target_name=target_name)
 
     def initiate_model_trainer(
         self, train_array: np.ndarray, test_array: np.ndarray

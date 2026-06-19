@@ -11,13 +11,20 @@ from src.components.data_transformation import INPUT_FEATURES
 
 @dataclass
 class PredictPipelineConfig:
-    model_path:       str = "artifacts/model.pkl"
-    preprocessor_path: str = "artifacts/preprocessor.pkl"
+    model_path:        str
+    preprocessor_path: str
 
 
 class PredictPipeline:
-    def __init__(self):
-        self.config = PredictPipelineConfig()
+    def __init__(self, target_name: str = "total_power"):
+        """
+        target_name: "total_power" (default) or "leakage_power".
+        Loads the matching model_<target_name>.pkl / preprocessor_<target_name>.pkl.
+        """
+        self.config = PredictPipelineConfig(
+            model_path=f"artifacts/model_{target_name}.pkl",
+            preprocessor_path=f"artifacts/preprocessor_{target_name}.pkl",
+        )
 
     def predict(self, features: pd.DataFrame) -> np.ndarray:
         """

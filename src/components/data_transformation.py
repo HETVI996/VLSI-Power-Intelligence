@@ -27,17 +27,28 @@ INPUT_FEATURES = [
 ]
 
 TARGET_TOTAL_POWER   = "Total_Power_mW"
+TARGET_LEAKAGE_POWER = "Leakage_Power_mW"
 DROP_COLUMNS         = ["Dynamic_Power_mW", "Leakage_Power_mW", "PDP_pJ", "Power_Class"]
 
 
 @dataclass
 class DataTransformationConfig:
-    preprocessor_path: str = os.path.join("artifacts", "preprocessor.pkl")
+    target_column: str = TARGET_TOTAL_POWER
+    preprocessor_path: str = None  # set in __post_init__ based on target
+
+    def __post_init__(self):
+        if self.preprocessor_path is None:
+            suffix = "total_power" if self.target_column == TARGET_TOTAL_POWER else "leakage_power"
+            self.preprocessor_path = os.path.join("artifacts", f"preprocessor_{suffix}.pkl")
 
 
 class DataTransformation:
-    def __init__(self):
-        self.transformation_config = DataTransformationConfig()
+    def __init__(self, target_column: str = TARGET_TOTAL_POWER):
+        """
+        target_column: which column to train on.
+        Use TARGET_TOTAL_POWER or TARGET_LEAKAGE_POWER from this module.
+        """
+        self.transformation_config = DataTransformationConfig(target_column=target_column)
 
     def get_data_transformer_object(self) -> Pipeline:
         """Build and return a sklearn Pipeline with StandardScaler."""
@@ -57,19 +68,20 @@ class DataTransformation:
 
         Each array has shape (n_samples, n_features + 1):
             columns 0..n-1 → scaled features
-            last column    → target (Total_Power_mW), unscaled
+            last column    → target (set via target_column), unscaled
         """
-        logger.info("Starting data transformation")
+        target = self.transformation_config.target_column
+        logger.info(f"Starting data transformation for target: {target}")
         try:
             train_df = pd.read_csv(train_path)
             test_df  = pd.read_csv(test_path)
 
             # ── Features & target ─────────────────────────────────────────────
             X_train = train_df[INPUT_FEATURES]
-            y_train = train_df[TARGET_TOTAL_POWER]
+            y_train = train_df[target]
 
             X_test  = test_df[INPUT_FEATURES]
-            y_test  = test_df[TARGET_TOTAL_POWER]
+            y_test  = test_df[target]
 
             logger.info(
                 f"Feature matrix shapes — train: {X_train.shape}, test: {X_test.shape}"
